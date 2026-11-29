@@ -50,6 +50,13 @@
                 </a>
             @endforeach
 
+            @if($currentUser->role === 'petugas' || ($currentUser->role === 'mahasiswa' && $peminjaman->status_peminjaman === 'menunggu_verifikasi'))
+                <a href="{{ route('peminjaman.edit', $peminjaman->id_peminjaman) }}"
+                   class="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold flex items-center gap-1.5 shadow-xs">
+                    <i data-lucide="edit-3" class="w-4 h-4"></i> Update Transaksi
+                </a>
+            @endif
+
             @if($currentUser->role === 'petugas' && $peminjaman->status_peminjaman === 'dipinjam')
                 <a href="{{ route('pengembalian.index', ['id_peminjaman' => $peminjaman->id_peminjaman]) }}"
                    class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">

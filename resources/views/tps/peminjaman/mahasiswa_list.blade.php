@@ -102,10 +102,18 @@
                                 @endif
                             </td>
                             <td class="py-3 px-3 text-right">
-                                <a href="{{ route('peminjaman.show', $item->id_peminjaman) }}"
-                                   class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[11px]">
-                                    Detail
-                                </a>
+                                <div class="inline-flex items-center gap-1.5 justify-end">
+                                    @if($item->status_peminjaman === 'menunggu_verifikasi')
+                                        <a href="{{ route('peminjaman.edit', $item->id_peminjaman) }}"
+                                           class="px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] inline-flex items-center gap-1">
+                                            <i data-lucide="edit-2" class="w-3 h-3"></i> Ubah
+                                        </a>
+                                    @endif
+                                    <a href="{{ route('peminjaman.show', $item->id_peminjaman) }}"
+                                       class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[11px]">
+                                        Detail
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                     @empty

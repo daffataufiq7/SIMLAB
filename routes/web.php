@@ -63,10 +63,12 @@ Route::middleware('auth')->group(function () {
     // =====================================================================
     // 2. MODUL TPS - PENGAJUAN, VERIFIKASI & TRANSAKSI PEMINJAMAN
     // =====================================================================
-    // Mahasiswa & Petugas: Form Pengajuan / Pencatatan Peminjaman
+    // Mahasiswa & Petugas: Form Pengajuan / Pencatatan Peminjaman & Update Transaksi
     Route::middleware('role:mahasiswa,petugas')->group(function () {
         Route::get('/peminjaman/ajukan', [PeminjamanController::class, 'create'])->name('peminjaman.create');
         Route::post('/peminjaman', [PeminjamanController::class, 'store'])->name('peminjaman.store');
+        Route::get('/peminjaman/{id}/edit', [PeminjamanController::class, 'edit'])->name('peminjaman.edit');
+        Route::put('/peminjaman/{id}', [PeminjamanController::class, 'update'])->name('peminjaman.update');
     });
 
     // Mahasiswa: Transaksi Saya & Riwayat Peminjaman

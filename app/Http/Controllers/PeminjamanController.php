@@ -321,6 +321,189 @@ class PeminjamanController extends Controller
     }
 
     /**
+     * Form Edit / Update Transaksi Peminjaman (TPS Update Transaksi).
+     */
+    public function edit($id)
+    {
+        $user = Auth::user();
+        $peminjaman = Peminjaman::with([
+            'peminjam',
+            'petugas',
+            'detailPeminjaman.perangkat.kategori',
+        ])->findOrFail($id);
+
+        // Mahasiswa hanya dapat mengedit transaksi miliknya yang masih berstatus menunggu_verifikasi
+        if ($user->role === 'mahasiswa') {
+            if ($peminjaman->id_user !== $user->id_user) {
+                abort(403, 'Anda hanya dapat mengakses transaksi peminjaman milik Anda sendiri.');
+            }
+            if ($peminjaman->status_peminjaman !== 'menunggu_verifikasi') {
+                return redirect()->route('peminjaman.show', $peminjaman->id_peminjaman)
+                    ->with('error', 'Transaksi yang telah diverifikasi atau selesai tidak dapat diubah oleh mahasiswa.');
+            }
+        }
+
+        // Ambil unit yang sedang dipinjam pada transaksi ini
+        $currentPerangkatIds = $peminjaman->detailPeminjaman->pluck('id_perangkat')->all();
+
+        // Ambil semua perangkat yang tersedia ditambah perangkat yang ada di transaksi ini
+        $perangkatTersedia = Perangkat::with('kategori')
+            ->where(function ($q) use ($currentPerangkatIds) {
+                $q->where('status_ketersediaan', 'tersedia')
+                  ->orWhereIn('id_perangkat', $currentPerangkatIds);
+            })
+            ->where('kondisi', 'baik')
+            ->orderBy('id_kategori')
+            ->orderBy('kode_inventaris')
+            ->get();
+
+        $kategoriList = KategoriPerangkat::orderBy('nama_kategori')->get();
+
+        $daftarMahasiswa = [];
+        if ($user->role === 'petugas') {
+            $daftarMahasiswa = User::where('role', 'mahasiswa')
+                ->where('status_akun', 'aktif')
+                ->orderBy('nama')
+                ->get();
+        }
+
+        return view('tps.peminjaman.edit', compact(
+            'peminjaman',
+            'user',
+            'perangkatTersedia',
+            'currentPerangkatIds',
+            'kategoriList',
+            'daftarMahasiswa'
+        ));
+    }
+
+    /**
+     * Proses Update Transaksi Peminjaman (TPS Update Transaksi).
+     */
+    public function update(Request $request, $id)
+    {
+        $user = Auth::user();
+
+        $peminjaman = Peminjaman::with('detailPeminjaman.perangkat')->findOrFail($id);
+
+        if ($user->role === 'mahasiswa') {
+            if ($peminjaman->id_user !== $user->id_user) {
+                abort(403, 'Akses ditolak.');
+            }
+            if ($peminjaman->status_peminjaman !== 'menunggu_verifikasi') {
+                return redirect()->route('peminjaman.show', $peminjaman->id_peminjaman)
+                    ->with('error', 'Transaksi yang telah diverifikasi atau selesai tidak dapat diubah oleh mahasiswa.');
+            }
+        }
+
+        $rules = [
+            'tanggal_pinjam' => ['required', 'date'],
+            'tanggal_rencana_kembali' => ['required', 'date', 'after_or_equal:tanggal_pinjam'],
+            'keperluan' => ['required', 'string', 'max:255'],
+            'catatan_peminjam' => ['nullable', 'string', 'max:500'],
+        ];
+
+        // Jika transaksi masih menunggu_verifikasi, boleh mengubah pilihan unit perangkat
+        if ($peminjaman->status_peminjaman === 'menunggu_verifikasi') {
+            $rules['perangkat_ids'] = ['required', 'array', 'min:1'];
+            $rules['perangkat_ids.*'] = ['required', 'integer', 'distinct', 'exists:perangkat,id_perangkat'];
+            if ($user->role === 'petugas') {
+                $rules['id_user_peminjam'] = ['required', 'exists:users,id_user'];
+            }
+        }
+
+        if ($user->role === 'petugas') {
+            $rules['catatan_petugas'] = ['nullable', 'string', 'max:500'];
+            $rules['status_peminjaman'] = ['nullable', 'in:menunggu_verifikasi,dipinjam,ditolak,selesai'];
+        }
+
+        $validated = $request->validate($rules, [
+            'tanggal_rencana_kembali.after_or_equal' => 'Tanggal rencana pengembalian tidak boleh lebih awal dari tanggal peminjaman.',
+            'perangkat_ids.required' => 'Pilih minimal satu unit perangkat fisik yang akan dipinjam.',
+            'perangkat_ids.*.distinct' => 'Satu unit perangkat fisik tidak boleh dipilih dua kali.',
+        ]);
+
+        try {
+            DB::transaction(function () use ($peminjaman, $validated, $user, $request) {
+                $peminjamanLocked = Peminjaman::with('detailPeminjaman')->lockForUpdate()->findOrFail($peminjaman->id_peminjaman);
+
+                $updateData = [
+                    'tanggal_pinjam' => $validated['tanggal_pinjam'],
+                    'tanggal_rencana_kembali' => $validated['tanggal_rencana_kembali'],
+                    'keperluan' => $validated['keperluan'],
+                    'catatan_peminjam' => $validated['catatan_peminjam'] ?? null,
+                ];
+
+                if ($user->role === 'petugas') {
+                    if (isset($validated['id_user_peminjam']) && $peminjamanLocked->status_peminjaman === 'menunggu_verifikasi') {
+                        $updateData['id_user'] = (int) $validated['id_user_peminjam'];
+                    }
+                    if (array_key_exists('catatan_petugas', $validated)) {
+                        $updateData['catatan_petugas'] = $validated['catatan_petugas'];
+                    }
+                    if (!empty($validated['status_peminjaman'])) {
+                        $oldStatus = $peminjamanLocked->status_peminjaman;
+                        $newStatus = $validated['status_peminjaman'];
+
+                        // Jika status berubah dari menunggu_verifikasi ke dipinjam
+                        if ($oldStatus === 'menunggu_verifikasi' && $newStatus === 'dipinjam') {
+                            $updateData['id_petugas'] = $user->id_user;
+                            $updateData['waktu_verifikasi'] = Carbon::now();
+                            // Update perangkat jadi dipinjam
+                            foreach ($peminjamanLocked->detailPeminjaman as $det) {
+                                $det->update(['status_item' => 'dipinjam']);
+                                Perangkat::where('id_perangkat', $det->id_perangkat)->update(['status_ketersediaan' => 'dipinjam']);
+                            }
+                            OasDocumentService::generateBuktiPeminjaman($peminjamanLocked->fresh(), $user->id_user);
+                        }
+                        // Jika status diubah ke ditolak
+                        elseif ($newStatus === 'ditolak' && $oldStatus !== 'ditolak') {
+                            $updateData['id_petugas'] = $user->id_user;
+                            $updateData['waktu_verifikasi'] = Carbon::now();
+                            foreach ($peminjamanLocked->detailPeminjaman as $det) {
+                                $det->update(['status_item' => 'dibatalkan']);
+                                Perangkat::where('id_perangkat', $det->id_perangkat)->update(['status_ketersediaan' => 'tersedia']);
+                            }
+                        }
+                        $updateData['status_peminjaman'] = $newStatus;
+                    }
+                }
+
+                // Update data peminjaman
+                $peminjamanLocked->update($updateData);
+
+                // Update detail perangkat jika status menunggu_verifikasi
+                if ($peminjamanLocked->status_peminjaman === 'menunggu_verifikasi' && isset($validated['perangkat_ids'])) {
+                    // Hapus detail lama yang tidak dipilih lagi
+                    DetailPeminjaman::where('id_peminjaman', $peminjamanLocked->id_peminjaman)
+                        ->whereNotIn('id_perangkat', $validated['perangkat_ids'])
+                        ->delete();
+
+                    // Tambahkan detail baru yang belum ada
+                    $existingPerangkatIds = DetailPeminjaman::where('id_peminjaman', $peminjamanLocked->id_peminjaman)
+                        ->pluck('id_perangkat')
+                        ->all();
+
+                    foreach ($validated['perangkat_ids'] as $pid) {
+                        if (!in_array((int) $pid, $existingPerangkatIds, true)) {
+                            DetailPeminjaman::create([
+                                'id_peminjaman' => $peminjamanLocked->id_peminjaman,
+                                'id_perangkat' => (int) $pid,
+                                'status_item' => 'menunggu_verifikasi',
+                            ]);
+                        }
+                    }
+                }
+            });
+
+            return redirect()->route('peminjaman.show', $peminjaman->id_peminjaman)
+                ->with('success', "Transaksi peminjaman {$peminjaman->kode_peminjaman} berhasil diperbarui.");
+        } catch (\Throwable $e) {
+            return back()->withInput()->with('error', 'Gagal memperbarui transaksi: ' . $e->getMessage());
+        }
+    }
+
+    /**
      * Petugas menyetujui pengajuan peminjaman.
      */
     public function approve(Request $request, $id)

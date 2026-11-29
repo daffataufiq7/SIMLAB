@@ -143,6 +143,12 @@
                                             Pengembalian
                                         </a>
                                     @endif
+                                    @if(auth()->user()->role === 'petugas' || (auth()->user()->role === 'mahasiswa' && $item->status_peminjaman === 'menunggu_verifikasi'))
+                                        <a href="{{ route('peminjaman.edit', $item->id_peminjaman) }}"
+                                           class="px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] flex items-center gap-1">
+                                            <i data-lucide="edit-2" class="w-3 h-3"></i> Edit
+                                        </a>
+                                    @endif
                                     <a href="{{ route('peminjaman.show', $item->id_peminjaman) }}"
                                        class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-[11px]">
                                         Detail
