@@ -101,8 +101,6 @@ php artisan test --filter=SimlabBabViTest
 ## 6. Dokumentasi & Desain Prototipe
 
 - **Desain Prototipe UI/UX (Figma)**: [Figma UI/UX SIMLAB - Kelompok 5](https://www.figma.com/design/4Ep00WfQuafPyGFx7UG5DB/MICEL?node-id=2041-2&t=PAtbNy1qFWHMRVUm-1)
-- **Laporan Lengkap PBL SIMLAB (PDF)**: [documentation/Laporan_PBL_SIMLAB_Kelompok_5.pdf](documentation/Laporan_PBL_SIMLAB_Kelompok_5.pdf)
-- **Laporan Lengkap PBL SIMLAB (DOCX)**: [documentation/Laporan_PBL_SIMLAB_Kelompok_5.docx](documentation/Laporan_PBL_SIMLAB_Kelompok_5.docx)
 - **Dokumentasi Skema Database & Integrasi Sistem**: [documentation/DOKUMENTASI_DATABASE_DAN_INTEGRASI.md](documentation/DOKUMENTASI_DATABASE_DAN_INTEGRASI.md)
 
 ---
