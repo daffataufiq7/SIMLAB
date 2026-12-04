@@ -153,7 +153,7 @@ class PengembalianController extends Controller
                 }
 
                 // Jika kondisi rusak, wajib isi catatan kerusakan
-                if (in_array($validated['kondisi_kembali'], ['rusak_ringan', 'rusak_berat'], true) && empty(trim((string) $validated['catatan_pemeriksaan']))) {
+                if (in_array($validated['kondisi_kembali'], ['rusak_ringan', 'rusak_berat'], true) && empty(trim((string) ($validated['catatan_pemeriksaan'] ?? '')))) {
                     throw new \RuntimeException('Untuk perangkat yang dikembalikan dalam kondisi Rusak Ringan atau Rusak Berat, kolom Catatan Pemeriksaan / Deskripsi Kerusakan wajib diisi.');
                 }
 
@@ -171,7 +171,7 @@ class PengembalianController extends Controller
                     'tanggal_kembali' => $tglKembali,
                     'kondisi_kembali' => $validated['kondisi_kembali'],
                     'keterlambatan_hari' => $keterlambatanHari,
-                    'catatan_pemeriksaan' => $validated['catatan_pemeriksaan'] ?: 'Perangkat telah diperiksa dalam kondisi baik dan lengkap.',
+                    'catatan_pemeriksaan' => ($validated['catatan_pemeriksaan'] ?? null) ?: 'Perangkat telah diperiksa dalam kondisi baik dan lengkap.',
                 ]);
 
                 $detail->update(['status_item' => 'dikembalikan']);

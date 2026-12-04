@@ -94,7 +94,7 @@ class OasController extends Controller
         $dokumen = Dokumen::create([
             'kode_dokumen' => $kodeDokumen,
             'id_user' => $user->id_user,
-            'id_peminjaman' => $validated['id_peminjaman'] ?: null,
+            'id_peminjaman' => ($validated['id_peminjaman'] ?? null) ?: null,
             'judul_dokumen' => $validated['judul_dokumen'],
             'kategori_dokumen' => $validated['kategori_dokumen'],
             'nama_file' => $fileName,

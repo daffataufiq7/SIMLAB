@@ -59,10 +59,15 @@ class AdminController extends Controller
             'password' => ['required', 'string', 'min:8'],
         ]);
 
+        $baseUsername = ($validated['username'] ?? null) ?: explode('@', $validated['email'])[0];
+        if (User::where('username', $baseUsername)->exists()) {
+            $baseUsername .= '_' . substr(preg_replace('/\W+/', '', $validated['nim_nip']) ?: (string) random_int(100, 999), -4);
+        }
+
         $user = User::create([
             'nama' => $validated['nama'],
             'email' => $validated['email'],
-            'username' => $validated['username'] ?: explode('@', $validated['email'])[0],
+            'username' => $baseUsername,
             'nim_nip' => $validated['nim_nip'],
             'prodi_unit' => $validated['prodi_unit'],
             'no_telepon' => $validated['no_telepon'] ?? null,
@@ -164,7 +169,7 @@ class AdminController extends Controller
             'kode_kategori' => strtoupper($validated['kode_kategori']),
             'nama_kategori' => $validated['nama_kategori'],
             'deskripsi' => $validated['deskripsi'] ?? null,
-            'ikon' => $validated['ikon'] ?: 'monitor',
+            'ikon' => ($validated['ikon'] ?? null) ?: 'monitor',
         ]);
 
         return back()->with('success', "Kategori perangkat {$kat->nama_kategori} ({$kat->kode_kategori}) berhasil ditambahkan.");

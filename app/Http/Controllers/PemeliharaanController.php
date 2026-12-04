@@ -98,7 +98,7 @@ class PemeliharaanController extends Controller
                     'id_petugas' => $petugas->id_user,
                     'tanggal_pemeriksaan' => $validated['tanggal_pemeriksaan'],
                     'deskripsi_kerusakan' => $validated['deskripsi_kerusakan'],
-                    'tindakan_perbaikan' => $validated['tindakan_perbaikan'] ?: 'Sedang dilakukan pemeriksaan komponen.',
+                    'tindakan_perbaikan' => ($validated['tindakan_perbaikan'] ?? null) ?: 'Sedang dilakukan pemeriksaan komponen.',
                     'status_pemeliharaan' => $validated['status_pemeliharaan'],
                     'hasil_akhir' => 'belum_ditentukan',
                 ]);
@@ -139,7 +139,7 @@ class PemeliharaanController extends Controller
                 $perangkat = Perangkat::lockForUpdate()->findOrFail($pemeliharaan->id_perangkat);
 
                 $isSelesai = $validated['status_pemeliharaan'] === 'selesai';
-                $tglSelesai = $isSelesai ? ($validated['tanggal_selesai'] ?: Carbon::today()) : null;
+                $tglSelesai = $isSelesai ? (($validated['tanggal_selesai'] ?? null) ?: Carbon::today()) : null;
 
                 // Aturan: Ketika pemeliharaan selesai, petugas harus melakukan pemeriksaan akhir.
                 // Jika perangkat dinyatakan baik dan layak digunakan, status perangkat kembali menjadi Tersedia.

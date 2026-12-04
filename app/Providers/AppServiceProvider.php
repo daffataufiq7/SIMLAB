@@ -48,12 +48,27 @@ class AppServiceProvider extends ServiceProvider
                 if (!is_dir($dir)) {
                     @mkdir($dir, 0777, true);
                 }
-                if (!file_exists($dbPath)) {
-                    @touch($dbPath);
+
+                $lockHandle = @fopen('/tmp/.simlab_sqlite_init.lock', 'c');
+                if ($lockHandle) {
+                    @flock($lockHandle, LOCK_EX);
                 }
-                Artisan::call('migrate', ['--force' => true]);
-                if (!Schema::hasTable('users') || \App\Models\User::count() === 0) {
-                    Artisan::call('db:seed', ['--force' => true]);
+
+                try {
+                    if (!file_exists($dbPath)) {
+                        @touch($dbPath);
+                    }
+                    if (!Schema::hasTable('users')) {
+                        Artisan::call('migrate', ['--force' => true]);
+                    }
+                    if (Schema::hasTable('users') && \App\Models\User::count() === 0) {
+                        Artisan::call('db:seed', ['--force' => true]);
+                    }
+                } finally {
+                    if ($lockHandle) {
+                        @flock($lockHandle, LOCK_UN);
+                        @fclose($lockHandle);
+                    }
                 }
             }
             return;

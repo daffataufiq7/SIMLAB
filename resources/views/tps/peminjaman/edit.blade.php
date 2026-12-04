@@ -53,7 +53,7 @@
                         {{ $peminjaman->status_label }}
                     </span>
                 </div>
-                <h1 class="text-xl font-extrabold text-slate-900 mt-1">Update TPS â€“ Perbarui Transaksi Peminjaman</h1>
+                <h1 class="text-xl font-extrabold text-slate-900 mt-1">Update TPS – Perbarui Transaksi Peminjaman</h1>
                 <p class="text-xs text-slate-600 mt-0.5">
                     Perbarui tanggal rencana kembali (perpanjangan waktu pinjam), keperluan, catatan, status transaksi, maupun unit fisik perangkat.
                 </p>
@@ -91,7 +91,7 @@
                         <select name="id_user_peminjam" required class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:border-blue-600">
                             @foreach($daftarMahasiswa as $mhs)
                                 <option value="{{ $mhs->id_user }}" {{ old('id_user_peminjam', $peminjaman->id_user) == $mhs->id_user ? 'selected' : '' }}>
-                                    {{ $mhs->nim_nip }} â€” {{ $mhs->nama }} ({{ $mhs->prodi_unit }})
+                                    {{ $mhs->nim_nip }} — {{ $mhs->nama }} ({{ $mhs->prodi_unit }})
                                 </option>
                             @endforeach
                         </select>
@@ -282,8 +282,7 @@
                                     @click="toggleUnit({{ $p->id_perangkat }})">
                                     <td class="py-2.5 px-3 text-center" @click.stop>
                                         <input type="checkbox" name="perangkat_ids[]" value="{{ $p->id_perangkat }}"
-                                               :checked="selectedIds.includes({{ $p->id_perangkat }})"
-                                               @change="toggleUnit({{ $p->id_perangkat }})"
+                                               x-model.number="selectedIds"
                                                class="rounded text-blue-600 w-4 h-4">
                                     </td>
                                     <td class="py-2.5 px-3 font-mono font-bold text-slate-900">{{ $p->kode_inventaris }}</td>
@@ -296,7 +295,7 @@
                                             {{ $p->kategori->nama_kategori ?? '-' }}
                                         </span>
                                     </td>
-                                    <td class="py-2.5 px-3 text-slate-600">{{ $p->lokasi_penyimpanan }}</td>
+                                    <td class="py-2.5 px-3 text-slate-600">{{ $p->lokasi }}</td>
                                     <td class="py-2.5 px-3">
                                         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
                                             {{ $p->kondisi_label }}
@@ -338,7 +337,7 @@
                                     <td class="py-2.5 px-3 font-mono font-bold text-slate-900">{{ $det->perangkat->kode_inventaris ?? '-' }}</td>
                                     <td class="py-2.5 px-3 font-bold text-slate-800">{{ $det->perangkat->nama_perangkat ?? '-' }}</td>
                                     <td class="py-2.5 px-3">{{ $det->perangkat->kategori->nama_kategori ?? '-' }}</td>
-                                    <td class="py-2.5 px-3 text-slate-600">{{ $det->perangkat->lokasi_penyimpanan ?? '-' }}</td>
+                                    <td class="py-2.5 px-3 text-slate-600">{{ $det->perangkat->lokasi ?? '-' }}</td>
                                     <td class="py-2.5 px-3">
                                         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
                                             {{ $det->perangkat->kondisi_label ?? 'Baik' }}

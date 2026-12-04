@@ -102,7 +102,7 @@ class AuthController extends Controller
         }
 
         $user->nama = $validated['nama'];
-        $user->no_telepon = $validated['no_telepon'];
+        $user->no_telepon = $validated['no_telepon'] ?? null;
         $user->prodi_unit = $validated['prodi_unit'];
         $user->save();
 

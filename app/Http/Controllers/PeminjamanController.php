@@ -424,8 +424,9 @@ class PeminjamanController extends Controller
         ]);
 
         try {
-            DB::transaction(function () use ($peminjaman, $validated, $user, $request) {
+            DB::transaction(function () use ($peminjaman, $validated, $user) {
                 $peminjamanLocked = Peminjaman::with('detailPeminjaman')->lockForUpdate()->findOrFail($peminjaman->id_peminjaman);
+                $oldStatus = $peminjamanLocked->status_peminjaman;
 
                 $updateData = [
                     'tanggal_pinjam' => $validated['tanggal_pinjam'],
@@ -435,64 +436,95 @@ class PeminjamanController extends Controller
                 ];
 
                 if ($user->role === 'petugas') {
-                    if (isset($validated['id_user_peminjam']) && $peminjamanLocked->status_peminjaman === 'menunggu_verifikasi') {
+                    if (isset($validated['id_user_peminjam']) && $oldStatus === 'menunggu_verifikasi') {
                         $updateData['id_user'] = (int) $validated['id_user_peminjam'];
                     }
                     if (array_key_exists('catatan_petugas', $validated)) {
                         $updateData['catatan_petugas'] = $validated['catatan_petugas'];
                     }
-                    if (!empty($validated['status_peminjaman'])) {
-                        $oldStatus = $peminjamanLocked->status_peminjaman;
-                        $newStatus = $validated['status_peminjaman'];
-
-                        // Jika status berubah dari menunggu_verifikasi ke dipinjam
-                        if ($oldStatus === 'menunggu_verifikasi' && $newStatus === 'dipinjam') {
-                            $updateData['id_petugas'] = $user->id_user;
-                            $updateData['waktu_verifikasi'] = Carbon::now();
-                            // Update perangkat jadi dipinjam
-                            foreach ($peminjamanLocked->detailPeminjaman as $det) {
-                                $det->update(['status_item' => 'dipinjam']);
-                                Perangkat::where('id_perangkat', $det->id_perangkat)->update(['status_ketersediaan' => 'dipinjam']);
-                            }
-                            OasDocumentService::generateBuktiPeminjaman($peminjamanLocked->fresh(), $user->id_user);
-                        }
-                        // Jika status diubah ke ditolak
-                        elseif ($newStatus === 'ditolak' && $oldStatus !== 'ditolak') {
-                            $updateData['id_petugas'] = $user->id_user;
-                            $updateData['waktu_verifikasi'] = Carbon::now();
-                            foreach ($peminjamanLocked->detailPeminjaman as $det) {
-                                $det->update(['status_item' => 'dibatalkan']);
-                                Perangkat::where('id_perangkat', $det->id_perangkat)->update(['status_ketersediaan' => 'tersedia']);
-                            }
-                        }
-                        $updateData['status_peminjaman'] = $newStatus;
-                    }
                 }
 
-                // Update data peminjaman
-                $peminjamanLocked->update($updateData);
-
-                // Update detail perangkat jika status menunggu_verifikasi
-                if ($peminjamanLocked->status_peminjaman === 'menunggu_verifikasi' && isset($validated['perangkat_ids'])) {
-                    // Hapus detail lama yang tidak dipilih lagi
+                // 1. Sinkronkan daftar unit perangkat terlebih dahulu jika masih menunggu_verifikasi
+                if ($oldStatus === 'menunggu_verifikasi' && isset($validated['perangkat_ids'])) {
                     DetailPeminjaman::where('id_peminjaman', $peminjamanLocked->id_peminjaman)
                         ->whereNotIn('id_perangkat', $validated['perangkat_ids'])
                         ->delete();
 
-                    // Tambahkan detail baru yang belum ada
                     $existingPerangkatIds = DetailPeminjaman::where('id_peminjaman', $peminjamanLocked->id_peminjaman)
                         ->pluck('id_perangkat')
+                        ->map(fn($pid) => (int) $pid)
                         ->all();
 
-                    foreach ($validated['perangkat_ids'] as $pid) {
-                        if (!in_array((int) $pid, $existingPerangkatIds, true)) {
+                    $newIds = array_values(array_diff(array_map('intval', $validated['perangkat_ids']), $existingPerangkatIds));
+                    if (!empty($newIds)) {
+                        $newUnits = Perangkat::whereIn('id_perangkat', $newIds)->lockForUpdate()->get();
+                        foreach ($newUnits as $unit) {
+                            if ($unit->status_ketersediaan !== 'tersedia' || $unit->kondisi !== 'baik') {
+                                throw new \RuntimeException("Perangkat {$unit->kode_inventaris} ({$unit->nama_perangkat}) tidak tersedia atau kondisi tidak baik.");
+                            }
                             DetailPeminjaman::create([
                                 'id_peminjaman' => $peminjamanLocked->id_peminjaman,
-                                'id_perangkat' => (int) $pid,
-                                'status_item' => 'menunggu_verifikasi',
+                                'id_perangkat' => $unit->id_perangkat,
+                                'kondisi_awal' => $unit->kondisi,
+                                'status_item' => 'menunggu',
                             ]);
                         }
                     }
+
+                    $peminjamanLocked->load('detailPeminjaman');
+                }
+
+                // 2. Proses transisi status oleh petugas (jika diubah)
+                $shouldGenerateOas = false;
+                if ($user->role === 'petugas' && !empty($validated['status_peminjaman'])) {
+                    $newStatus = $validated['status_peminjaman'];
+
+                    if ($oldStatus === 'menunggu_verifikasi' && $newStatus === 'dipinjam') {
+                        $unitIds = $peminjamanLocked->detailPeminjaman->pluck('id_perangkat')->all();
+                        $units = Perangkat::whereIn('id_perangkat', $unitIds)->lockForUpdate()->get()->keyBy('id_perangkat');
+
+                        foreach ($peminjamanLocked->detailPeminjaman as $det) {
+                            $unit = $units->get($det->id_perangkat);
+                            if (!$unit || $unit->status_ketersediaan !== 'tersedia' || $unit->kondisi !== 'baik') {
+                                $label = $unit ? "{$unit->kode_inventaris} ({$unit->nama_perangkat})" : "#{$det->id_perangkat}";
+                                throw new \RuntimeException("Perangkat {$label} sudah tidak tersedia untuk dipinjam.");
+                            }
+                            $det->update(['status_item' => 'dipinjam']);
+                            $unit->update(['status_ketersediaan' => 'dipinjam']);
+                        }
+
+                        $updateData['id_petugas'] = $user->id_user;
+                        $updateData['waktu_verifikasi'] = Carbon::now();
+                        $shouldGenerateOas = true;
+                    } elseif ($newStatus === 'ditolak' && $oldStatus !== 'ditolak') {
+                        if ($oldStatus === 'selesai') {
+                            throw new \RuntimeException('Transaksi yang sudah selesai tidak dapat diubah menjadi Ditolak.');
+                        }
+                        foreach ($peminjamanLocked->detailPeminjaman as $det) {
+                            if ($det->status_item === 'dipinjam') {
+                                Perangkat::where('id_perangkat', $det->id_perangkat)->update(['status_ketersediaan' => 'tersedia']);
+                            }
+                            $det->update(['status_item' => 'ditolak']);
+                        }
+                        $updateData['id_petugas'] = $user->id_user;
+                        $updateData['waktu_verifikasi'] = Carbon::now();
+                    } elseif ($newStatus === 'selesai' && $oldStatus !== 'selesai') {
+                        $belumKembali = DetailPeminjaman::where('id_peminjaman', $peminjamanLocked->id_peminjaman)
+                            ->where('status_item', 'dipinjam')
+                            ->count();
+                        if ($belumKembali > 0 || $oldStatus === 'menunggu_verifikasi') {
+                            throw new \RuntimeException('Untuk menyelesaikan peminjaman, silakan catat pengembalian unit melalui menu Pengembalian Perangkat.');
+                        }
+                    }
+
+                    $updateData['status_peminjaman'] = $newStatus;
+                }
+
+                // 3. Simpan perubahan utama transaksi sebelum membuat PDF OAS
+                $peminjamanLocked->update($updateData);
+
+                if ($shouldGenerateOas) {
+                    OasDocumentService::generateBuktiPeminjaman($peminjamanLocked->fresh(), $user->id_user);
                 }
             });
 
