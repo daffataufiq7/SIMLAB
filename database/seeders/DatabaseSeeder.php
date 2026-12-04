@@ -122,6 +122,7 @@ class DatabaseSeeder extends Seeder
         ];
 
         $mahasiswaUsers = [$mhsDemo];
+        $sharedMahasiswaHash = Hash::make('Mahasiswa123!');
         foreach ($namaMahasiswaFiktif as $idx => $m) {
             $userMhs = User::create([
                 'nama' => $m[0],
@@ -130,7 +131,7 @@ class DatabaseSeeder extends Seeder
                 'nim_nip' => $m[1],
                 'prodi_unit' => 'Teknologi Informasi',
                 'no_telepon' => sprintf('08132800%03d', $idx + 2),
-                'password' => Hash::make('Mahasiswa123!'),
+                'password' => $sharedMahasiswaHash,
                 'role' => 'mahasiswa',
                 'status_akun' => $m[3],
             ]);
@@ -583,26 +584,28 @@ class DatabaseSeeder extends Seeder
         // 7. SEED 16 DOKUMEN ADMINISTRASI OAS (File Fisik Nyata + Dokumen Otomatis TPS)
         // =========================================================================
 
+        $isServerless = (bool) (isset($_ENV['VERCEL']) || isset($_SERVER['VERCEL']) || getenv('VERCEL'));
+
         // 7A. Generate 6 dokumen otomatis Bukti Peminjaman dari transaksi aktif
         $samplePinjamAktif = Peminjaman::where('status_peminjaman', 'dipinjam')->take(6)->get();
         foreach ($samplePinjamAktif as $pj) {
-            OasDocumentService::generateBuktiPeminjaman($pj, $pj->id_petugas ?? $petugas1->id_user);
+            OasDocumentService::generateBuktiPeminjaman($pj, $pj->id_petugas ?? $petugas1->id_user, !$isServerless);
         }
 
         // 7B. Generate 4 dokumen otomatis Bukti Pengembalian dari transaksi selesai
         $samplePinjamSelesai = Peminjaman::where('status_peminjaman', 'selesai')->take(4)->get();
         foreach ($samplePinjamSelesai as $pj) {
-            OasDocumentService::generateBuktiPengembalian($pj, $pj->id_petugas ?? $petugas1->id_user);
+            OasDocumentService::generateBuktiPengembalian($pj, $pj->id_petugas ?? $petugas1->id_user, !$isServerless);
         }
 
         // 7C. Generate 3 dokumen otomatis Kerusakan & Pemeliharaan
         $samplePemeliharaan = Pemeliharaan::take(3)->get();
         foreach ($samplePemeliharaan as $idx => $mnt) {
             $katDok = ($idx === 0) ? 'dokumen_kerusakan' : 'dokumen_pemeliharaan';
-            OasDocumentService::generateDokumenPemeliharaan($mnt, $mnt->id_petugas, $katDok);
+            OasDocumentService::generateDokumenPemeliharaan($mnt, $mnt->id_petugas, $katDok, !$isServerless);
         }
 
-        // 7D. Buat 5 dokumen administrasi & SOP umum dengan file PDF fisik nyata
+        // 7D. Buat 5 dokumen administrasi & SOP umum dengan file PDF fisik nyata (di-render on-demand pada serverless)
         $manualDocs = [
             ['DOC-SOP-001', 'dokumen_sop', 'SOP Penggunaan & Tata Tertib Laboratorium Komputer FT UNY', 'SOP_Penggunaan_Laboratorium_UNY_2026.pdf', 'Dokumen resmi Standar Operasional Prosedur penggunaan fasilitas laboratorium komputer Program Studi Teknologi Informasi.'],
             ['DOC-SOP-002', 'dokumen_sop', 'SOP Peminjaman dan Pengembalian Perangkat Laboratorium', 'SOP_Peminjaman_Pengembalian_SIMLAB.pdf', 'Panduan resmi alur pengajuan, verifikasi petugas, serta pemeriksaan pengembalian perangkat laboratorium.'],
@@ -613,20 +616,25 @@ class DatabaseSeeder extends Seeder
 
         foreach ($manualDocs as $idx => $md) {
             $relativePath = 'dokumen_oas/' . $md[3];
-            $htmlContent = "
-                <html><head><style>body{font-family:DejaVu Sans,sans-serif;font-size:12px;color:#1E293B;line-height:1.6;}</style></head>
-                <body>
-                    <h2 style='color:#142B49;border-bottom:2px solid #142B49;padding-bottom:8px;'>SIMLAB – LABORATORIUM KOMPUTER FT UNY</h2>
-                    <h3>{$md[2]}</h3>
-                    <p><strong>Kode Dokumen:</strong> {$md[0]}</p>
-                    <p><strong>Tanggal Dokumen:</strong> " . Carbon::today()->subDays(15 - $idx)->format('d/m/Y') . "</p>
-                    <hr>
-                    <p>{$md[4]}</p>
-                    <p>Dokumen ini disimpan dan dikelola melalui modul Office Automation System (OAS) pada aplikasi SIMLAB Program Studi Teknologi Informasi, Fakultas Teknik, Universitas Negeri Yogyakarta.</p>
-                </body></html>
-            ";
-            $pdfOutput = Pdf::loadHTML($htmlContent)->output();
-            Storage::disk('local')->put($relativePath, $pdfOutput);
+            $fileSize = 20480;
+
+            if (!$isServerless) {
+                $htmlContent = "
+                    <html><head><style>body{font-family:DejaVu Sans,sans-serif;font-size:12px;color:#1E293B;line-height:1.6;}</style></head>
+                    <body>
+                        <h2 style='color:#142B49;border-bottom:2px solid #142B49;padding-bottom:8px;'>SIMLAB – LABORATORIUM KOMPUTER FT UNY</h2>
+                        <h3>{$md[2]}</h3>
+                        <p><strong>Kode Dokumen:</strong> {$md[0]}</p>
+                        <p><strong>Tanggal Dokumen:</strong> " . Carbon::today()->subDays(15 - $idx)->format('d/m/Y') . "</p>
+                        <hr>
+                        <p>{$md[4]}</p>
+                        <p>Dokumen ini disimpan dan dikelola melalui modul Office Automation System (OAS) pada aplikasi SIMLAB Program Studi Teknologi Informasi, Fakultas Teknik, Universitas Negeri Yogyakarta.</p>
+                    </body></html>
+                ";
+                $pdfOutput = Pdf::loadHTML($htmlContent)->output();
+                Storage::disk('local')->put($relativePath, $pdfOutput);
+                $fileSize = strlen($pdfOutput);
+            }
 
             Dokumen::create([
                 'kode_dokumen' => $md[0],
@@ -638,7 +646,7 @@ class DatabaseSeeder extends Seeder
                 'nama_file' => $md[3],
                 'path_file' => $relativePath,
                 'tipe_file' => 'PDF',
-                'ukuran_file' => strlen($pdfOutput),
+                'ukuran_file' => $fileSize,
                 'deskripsi' => $md[4],
                 'is_otomatis' => false,
                 'tanggal_dokumen' => Carbon::today()->subDays(15 - $idx),

@@ -102,7 +102,7 @@ class PeminjamanController extends Controller
             });
         }
 
-        $pengajuanList = $query->orderByRaw("FIELD(status_peminjaman, 'menunggu_verifikasi', 'dipinjam', 'selesai', 'ditolak')")
+        $pengajuanList = $query->orderByRaw("CASE status_peminjaman WHEN 'menunggu_verifikasi' THEN 1 WHEN 'dipinjam' THEN 2 WHEN 'selesai' THEN 3 WHEN 'ditolak' THEN 4 ELSE 5 END")
             ->latest('id_peminjaman')
             ->paginate(10)
             ->withQueryString();

@@ -14,6 +14,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MisController extends Controller
@@ -259,8 +260,8 @@ class MisController extends Controller
 
         // 2. Perangkat yang memiliki riwayat kerusakan berulang / membutuhkan prioritas pemeliharaan
         $perangkatSeringRusak = Perangkat::with('kategori')
+            ->has('pemeliharaan')
             ->withCount('pemeliharaan')
-            ->having('pemeliharaan_count', '>=', 1)
             ->orderByDesc('pemeliharaan_count')
             ->take(3)
             ->get();

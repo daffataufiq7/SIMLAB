@@ -72,7 +72,7 @@ class DashboardController extends Controller
             });
         }
 
-        $katalogPreview = $queryPerangkat->orderByRaw("FIELD(status_ketersediaan, 'tersedia', 'dipinjam', 'dalam_perbaikan')")
+        $katalogPreview = $queryPerangkat->orderByRaw("CASE status_ketersediaan WHEN 'tersedia' THEN 1 WHEN 'dipinjam' THEN 2 WHEN 'dalam_perbaikan' THEN 3 ELSE 4 END")
             ->take(8)
             ->get();
 

@@ -173,6 +173,16 @@ class OasController extends Controller
                 OasDocumentService::generateBuktiPengembalian($dokumen->peminjaman, $dokumen->id_user);
             } elseif ($dokumen->id_pemeliharaan) {
                 OasDocumentService::generateDokumenPemeliharaan($dokumen->pemeliharaan, $dokumen->id_user, $dokumen->kategori_dokumen);
+            } elseif (str_ends_with(strtolower($dokumen->nama_file), '.pdf')) {
+                $html = "<div style='font-family:sans-serif;padding:24px;'>"
+                    . "<h2 style='margin:0 0 8px 0;'>SIMLAB UNY — Dokumen Resmi Laboratorium</h2>"
+                    . "<hr><p><b>Kode Dokumen:</b> " . e($dokumen->kode_dokumen) . "</p>"
+                    . "<p><b>Judul:</b> " . e($dokumen->judul_dokumen) . "</p>"
+                    . "<p><b>Tanggal Dokumen:</b> " . e($dokumen->tanggal_dokumen) . "</p>"
+                    . "<p><b>Deskripsi:</b><br>" . nl2br(e($dokumen->deskripsi ?? '-')) . "</p>"
+                    . "</div>";
+                $pdfContent = \Barryvdh\DomPDF\Facade\Pdf::loadHTML($html)->output();
+                Storage::disk('local')->put($dokumen->path_file, $pdfContent);
             }
         }
 

@@ -96,7 +96,7 @@ class InventarisController extends Controller
             $query->where('status_ketersediaan', $request->status);
         }
 
-        $perangkatList = $query->orderByRaw("FIELD(status_ketersediaan, 'tersedia', 'dipinjam', 'dalam_perbaikan')")
+        $perangkatList = $query->orderByRaw("CASE status_ketersediaan WHEN 'tersedia' THEN 1 WHEN 'dipinjam' THEN 2 WHEN 'dalam_perbaikan' THEN 3 ELSE 4 END")
             ->orderBy('kode_inventaris')
             ->paginate(12)
             ->withQueryString();

@@ -39,7 +39,7 @@ class PemeliharaanController extends Controller
             $query->where('status_pemeliharaan', $request->status);
         }
 
-        $pemeliharaanList = $query->orderByRaw("FIELD(status_pemeliharaan, 'menunggu_penanganan', 'dalam_proses', 'selesai')")
+        $pemeliharaanList = $query->orderByRaw("CASE status_pemeliharaan WHEN 'menunggu_penanganan' THEN 1 WHEN 'dalam_proses' THEN 2 WHEN 'selesai' THEN 3 ELSE 4 END")
             ->latest('id_pemeliharaan')
             ->paginate(10)
             ->withQueryString();

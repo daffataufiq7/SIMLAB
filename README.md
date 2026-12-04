@@ -96,7 +96,6 @@ Untuk menjalankan pengujian otomatis ke-6 skenario simulasi BAB VI (`tests/Featu
 php artisan test --filter=SimlabBabViTest
 ```
 
-
 ---
 
 ## 6. Dokumentasi & Desain Prototipe
@@ -105,3 +104,23 @@ php artisan test --filter=SimlabBabViTest
 - **Laporan Lengkap PBL SIMLAB (PDF)**: [documentation/Laporan_PBL_SIMLAB_Kelompok_5.pdf](documentation/Laporan_PBL_SIMLAB_Kelompok_5.pdf)
 - **Laporan Lengkap PBL SIMLAB (DOCX)**: [documentation/Laporan_PBL_SIMLAB_Kelompok_5.docx](documentation/Laporan_PBL_SIMLAB_Kelompok_5.docx)
 - **Dokumentasi Skema Database & Integrasi Sistem**: [documentation/DOKUMENTASI_DATABASE_DAN_INTEGRASI.md](documentation/DOKUMENTASI_DATABASE_DAN_INTEGRASI.md)
+
+---
+
+## 7. Panduan Deploy ke Vercel
+
+Repositori ini telah dilengkapi konfigurasi Vercel Serverless PHP (`vercel.json`, `api/index.php`, dan `.vercelignore`) sehingga dapat langsung di-*deploy* dari GitHub ke Vercel.
+
+### Opsi A — Deploy Instan (Mode Demo Otomatis)
+1. Buka [Vercel Dashboard](https://vercel.com) → **Add New Project** → pilih repositori GitHub **`daffataufiq7/SIMLAB`**.
+2. Biarkan *Framework Preset* sebagai **Other** (`vercel.json` akan otomatis terdeteksi menggunakan runtime `vercel-php@0.7.4`).
+3. Klik **Deploy**.
+   > Saat variabel database eksternal (`DB_HOST` / `DB_URL`) belum diisi, aplikasi otomatis menginisialisasi database SQLite sementara pada `/tmp/database.sqlite` lengkap dengan migrasi dan data seeder sehingga seluruh modul (TPS, OAS, KMS, MIS) langsung dapat diuji secara *online*. *(Catatan: penyimpanan `/tmp` bersifat sementara dan akan reset saat cold start).*
+
+### Opsi B — Deploy Produksi dengan Database Cloud Persisten (Disarankan)
+Untuk menyimpan data secara permanen di Vercel, hubungkan ke database cloud gratis seperti **TiDB Cloud Serverless / Aiven (MySQL)** atau **Neon / Supabase (PostgreSQL)**, lalu tambahkan **Environment Variables** berikut pada pengaturan proyek Vercel:
+- `APP_KEY` *(opsional, ganti dengan key baru dari `php artisan key:generate --show`)*
+- `DB_CONNECTION` = `mysql` (atau `pgsql`)
+- `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` (atau `DB_URL`)
+- `DB_AUTO_MIGRATE` = `true` *(untuk menjalankan migrasi & seeder otomatis pertama kali jika tabel belum dibuat)*
+- Jika database cloud mewajibkan SSL MySQL, tambahkan `MYSQL_ATTR_SSL_CA=/etc/pki/tls/certs/ca-bundle.crt`.
